@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบติดตามงานนักเรียน - มัธยมปลาย</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: { fontFamily: { sans: ['Prompt', 'sans-serif'] } } }
+        }
+    </script>
+    <!-- Google Fonts & Boxicons -->
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Prompt', sans-serif; }
+        [x-cloak] { display: none !important; }
+    </style>
+    <style type="text/tailwindcss">
+        .inp  { @apply w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500; }
+        .card { @apply bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700; }
+        .icon-btn { @apply p-2.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition; }
+        .overlay { @apply fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50; }
+    </style>
+</head>
+
+<body x-data="app" x-cloak class="bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-h-screen transition-colors duration-300">
+
+<!-- ================= 1. หน้าเลือกบทบาท ================= -->
+<section x-show="role === 'select'" class="min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-800 p-8 rounded-3xl shadow-xl max-w-md w-full border border-slate-100 dark:border-slate-700 text-center">
+        <h1 class="text-2xl font-bold mb-2">ระบบติดตามงานนักเรียน</h1>
+        <p class="text-slate-500 dark:text-slate-400 text-sm mb-8">ระดับชั้นมัธยมศึกษาตอนปลาย</p>
+        <div class="space-y-4">
+            <button @click="goLogin('teacher')" class="w-full py-4 px-6 bg-sky-600 hover:bg-sky-700 text-white rounded-2xl font-semibold shadow-md transition flex items-center justify-center gap-3">
+                <i class='bx bxs-user text-xl'></i> เข้าสู่ระบบสำหรับคุณครู
+            </button>
+            <button @click="goLogin('student')" class="w-full py-4 px-6 bg-amber-400 hover:bg-amber-500 text-slate-900 rounded-2xl font-semibold shadow-md transition flex items-center justify-center gap-3">
+                <i class='bx bxs-graduation text-xl'></i> เข้าสู่ระบบสำหรับนักเรียน
+            </button>
+        </div>
+        <p class="mt-6 text-xs text-slate-400">
+            <span x-text="mode === 'firebase' ? '🟢 เชื่อมต่อ Firebase แล้ว (ออนไลน์)' : '🧪 โหมดทดลอง: ข้อมูลเก็บในเบราว์เซอร์นี้'"></span>
+            <button x-show="mode === 'demo'" @click="resetDemo()" class="underline ml-1 hover:text-slate-600">รีเซ็ตข้อมูลตัวอย่าง</button>
+        </p>
+    </div>
+</section>
+
+<!-- ================= 2. หน้าเข้าสู่ระบบ ================= -->
+<section x-show="role === 'teacherLogin' || role === 'studentLogin'" class="min-h-screen flex items-center justify-center p-4">
+    <form @submit.prevent="role === 'teacherLogin' ? loginTeacher() : loginStudent()"
+          class="bg-white dark:bg-slate-800 p-8 rounded-3xl shadow-xl max-w-md w-full border border-slate-100 dark:border-slate-700 text-center">
+        <div class="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center text-3xl"
+             :class="role === 'teacherLogin' ? 'bg-sky-100 text-sky-600' : 'bg-amber-100 text-amber-600'">
+            <i class="bx" :class="role === 'teacherLogin' ? 'bxs-user' : 'bxs-graduation'"></i>
+        </div>
+        <h2 class="text-xl font-bold mb-1" x-text="role === 'teacherLogin' ? 'เข้าสู่ระบบคุณครู' : 'เข้าสู่ระบบนักเรียน'"></h2>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mb-6" x-text="role === 'teacherLogin' ? 'กรอกรหัสผ่านคุณครู' : 'กรอกรหัสประจำตัวนักเรียน'"></p>
+        <input x-model="loginInput" :type="role === 'teacherLogin' ? 'password' : 'text'"
+               :placeholder="role === 'teacherLogin' ? 'รหัสผ่าน' : 'เช่น 67105'" class="inp text-center !py-3 !text-base">
+        <p x-show="loginError" x-text="loginError" class="text-rose-500 text-sm mt-2"></p>
+        <p x-show="mode === 'demo'" class="text-xs text-slate-400 mt-2">ทดลอง: ครูใช้รหัส 1234 / นักเรียนใช้รหัส 67105 หรือ 67102</p>
+        <button type="submit" class="mt-4 w-full py-3 rounded-2xl font-semibold shadow-md transition"
+                :class="role === 'teacherLogin' ? 'bg-sky-600 hover:bg-sky-700 text-white' : 'bg-amber-400 hover:bg-amber-500 text-slate-900'">เข้าสู่ระบบ</button>
+        <button type="button" @click="role = 'select'" class="mt-3 text-sm text-slate-400 hover:text-slate-600">⬅ กลับหน้าเลือก</button>
+    </form>
+</section>
+
+<!-- ================= 3. มุมมองคุณครู ================= -->
+<section x-show="role === 'teacher'">
+    <header class="bg-white dark:bg-slate-800 shadow-sm sticky top-0 z-30 border-b border-slate-200 dark:border-slate-700">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap gap-2 justify-between items-center">
+            <h1 class="font-bold text-lg">ระบบติดตามงานนักเรียน (ม.ปลาย)</h1>
+            <div class="flex items-center gap-2">
+                <button @click="openAnnounce('1')" class="p-2.5 rounded-lg bg-amber-400 hover:bg-amber-500 text-slate-900 transition flex items-center gap-2 text-sm font-medium">
+                    <i class='bx bxs-bell text-lg'></i><span class="hidden sm:inline">ประกาศรอบแก้</span>
+                </button>
+                <!-- กระดิ่งครู -->
+                <div class="relative" @click.outside="showBell = false">
+                    <button @click="openBell()" class="icon-btn relative">
+                        <i class='bx bxs-bell-ring text-lg'></i>
+                        <span x-show="unread > 0" x-text="unread" class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center"></span>
+                    </button>
+                    <div x-show="showBell" x-transition class="absolute right-0 mt-2 w-80 max-w-[85vw] bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-700 p-3 z-40 text-xs">
+                        <p class="font-bold text-sm mb-2 px-1">การแจ้งเตือน</p>
+                        <p x-show="!myNotifs.length" class="text-slate-400 px-1 pb-1">ยังไม่มีการแจ้งเตือน</p>
+                        <div class="space-y-2 max-h-72 overflow-y-auto">
+                            <template x-for="n in myNotifs" :key="n.id">
+                                <div class="p-2.5 rounded-xl flex gap-2" :class="notifStyle(n).bg">
+                                    <i class="bx text-base shrink-0" :class="notifStyle(n).icon"></i>
+                                    <div>
+                                        <p class="font-semibold" x-text="n.title"></p>
+                                        <p class="text-slate-600 dark:text-slate-300 mt-0.5" x-text="n.message"></p>
+                                        <p class="text-slate-400 mt-0.5" x-text="fTime(n.createdAt)"></p>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+                <button @click="toggleDark()" class="icon-btn">
+                    <i class="bx text-lg" :class="darkMode ? 'bxs-sun' : 'bxs-moon'"></i>
+                </button>
+                <div class="hidden md:flex bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 px-3 py-1.5 rounded-full text-sm font-medium items-center gap-1.5">
+                    <i class='bx bxs-user'></i> ครูผู้ดูแล
+                </div>
+                <button @click="logout()" class="icon-btn" title="ออกจากระบบ"><i class='bx bx-log-out text-lg'></i></button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+        <!-- การ์ดสรุป (กดเพื่อกรอง) -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <template x-for="c in cards" :key="c.key">
+                <button @click="filter = c.key" class="card p-4 text-left border-2 transition hover:shadow-md"
+                        :class="filter === c.key ? c.ring : '!border-transparent'">
+                    <p class="text-sm text-slate-500 dark:text-slate-400" x-text="c.label"></p>
+                    <h3 class="text-2xl font-bold mt-1" :class="c.color" x-text="count(c.key) + ' รายการ'"></h3>
+                </button>
+            </template>
+        </div>
+
+        <!-- กำหนดการรอบแก้ + ประวัติประกาศ -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="card p-5 lg:col-span-2">
+                <h2 class="font-bold text-base mb-4 flex items-center gap-2"><i class='bx bxs-calendar text-indigo-500 text-lg'></i> กำหนดการรอบแก้ 0, ร</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <template x-for="r in ['1','2']" :key="r">
+                        <div class="p-4 rounded-2xl border border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40">
+                            <div class="flex justify-between items-center">
+                                <span class="font-semibold text-sm" :class="r === '1' ? 'text-indigo-600 dark:text-indigo-400' : 'text-rose-600 dark:text-rose-400'"
+                                      x-text="'รอบที่ ' + r + (r === '2' ? ' (โอกาสสุดท้าย)' : '')"></span>
+                                <span class="px-2.5 py-1 rounded-full text-xs font-medium" :class="roundClass(r)" x-text="roundStatus(r)"></span>
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-2 flex items-center gap-1.5">
+                                <i class='bx bx-time-five'></i>
+                                <span x-text="roundInfo(r) ? fDate(roundInfo(r).start) + ' – ' + fDate(roundInfo(r).end) : 'ยังไม่ได้กำหนดวัน'"></span>
+                            </p>
+                            <button @click="openAnnounce(r)" class="mt-3 w-full py-2 bg-amber-400 hover:bg-amber-500 text-slate-900 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5">
+                                <i class='bx bxs-bell'></i> แจ้งเตือนรอบนี้
+                            </button>
+                        </div>
+                    </template>
+                </div>
+            </div>
+            <div class="card p-5">
+                <h2 class="font-bold text-base mb-3">ประวัติการประกาศ</h2>
+                <p x-show="!announcements.length" class="text-xs text-slate-400">ยังไม่มีการประกาศ</p>
+                <div class="space-y-2 max-h-52 overflow-y-auto">
+                    <template x-for="n in announcements" :key="n.id">
+                        <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/40 text-xs">
+                            <p class="font-semibold" x-text="'รอบที่ ' + n.round + ' • ' + fDate(n.start) + ' – ' + fDate(n.end)"></p>
+                            <p class="text-slate-500 dark:text-slate-400 mt-0.5" x-text="n.message"></p>
+                            <p class="text-slate-400 mt-0.5" x-text="'ส่งเมื่อ ' + fTime(n.createdAt)"></p>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+
+        <!-- ตารางรายชื่อ -->
+        <div class="card overflow-hidden">
+            <div class="p-4 border-b border-slate-100 dark:border-slate-700 flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
+                <h2 class="font-bold text-base">รายชื่อนักเรียนที่ต้องตามงาน
+                    <span class="text-slate-400 font-normal text-sm" x-text="'(' + filteredTasks.length + ' รายการ)'"></span>
+                </h2>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <div class="relative">
+                        <i class='bx bx-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-lg'></i>
+                        <input x-model="search" placeholder="ค้นหาชื่อ รหัส หรือวิชา..." class="inp !pl-10 sm:w-64">
+                    </div>
+                    <select x-model="roundFilter" class="inp sm:w-32">
+                        <option value="all">ทุกรอบ</option>
+                        <option value="1">รอบที่ 1</option>
+                        <option value="2">รอบที่ 2</option>
+                    </select>
+                    <button @click="openAdd()" class="bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+                        <i class='bx bx-plus text-lg'></i> เพิ่มวิชาที่ติด
+                    </button>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 dark:bg-slate-700/50 text-slate-400 text-xs uppercase tracking-wider">
+                            <th class="p-4">รหัส</th><th class="p-4">ชื่อ-นามสกุล</th><th class="p-4">ชั้น</th>
+                            <th class="p-4">วิชาที่ติด</th><th class="p-4">รอบ</th><th class="p-4">สถานะ</th>
+                            <th class="p-4 text-center">จัดการ / ส่งข้อความ</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 dark:divide-slate-700 text-sm">
+                        <tr x-show="!filteredTasks.length"><td colspan="7" class="p-8 text-center text-slate-400">ไม่มีรายการ</td></tr>
+                        <template x-for="t in filteredTasks" :key="t.id">
+                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-700/30">
+                                <td class="p-4 font-medium" x-text="t.studentId"></td>
+                                <td class="p-4" x-text="t.studentName"></td>
+                                <td class="p-4" x-text="t.level"></td>
+                                <td class="p-4" x-text="subj(t.subject) + ' (' + t.grade + ')'"></td>
+                                <td class="p-4"><span class="px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap" :class="roundBadge(t.round)" x-text="'รอบที่ ' + t.round"></span></td>
+                                <td class="p-4"><span class="px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap" :class="badge(t).cls" x-text="badge(t).text"></span></td>
+                                <td class="p-4 text-center">
+                                    <button @click="openTask(t)" class="bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-indigo-100 transition inline-flex items-center gap-1.5 whitespace-nowrap">
+                                        <i class='bx bxs-message text-sm'></i>
+                                        <span x-text="t.status === 'pending' ? 'ตรวจงาน / แชท' : 'จัดการ / แชท'"></span>
+                                    </button>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+</section>
+
+<!-- ================= 4. มุมมองนักเรียน (แนวตั้ง) ================= -->
+<section x-show="role === 'student'" class="min-h-screen bg-slate-100 dark:bg-slate-950 flex flex-col items-center py-8 px-4">
+    <div class="w-full max-w-md mb-4 flex justify-between items-center">
+        <button @click="logout()" class="text-sm bg-white dark:bg-slate-800 px-3 py-1.5 rounded-lg shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition">⬅ ออกจากระบบ</button>
+        <div class="flex items-center gap-2">
+            <!-- กระดิ่งนักเรียน -->
+            <div class="relative" @click.outside="showBell = false">
+                <button @click="openBell()" class="p-2 rounded-lg bg-white dark:bg-slate-800 shadow-sm text-slate-600 dark:text-slate-300 relative">
+                    <i class='bx bxs-bell text-lg'></i>
+                    <span x-show="unread > 0" x-text="unread" class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center"></span>
+                </button>
+                <div x-show="showBell" x-transition class="absolute right-0 mt-2 w-72 max-w-[85vw] bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-700 p-3 z-40 text-xs">
+                    <p class="font-bold text-sm mb-2 px-1">การแจ้งเตือน</p>
+                    <p x-show="!myNotifs.length" class="text-slate-400 px-1 pb-1">ยังไม่มีการแจ้งเตือน</p>
+                    <div class="space-y-2 max-h-72 overflow-y-auto">
+                        <template x-for="n in myNotifs" :key="n.id">
+                            <div class="p-2.5 rounded-xl flex gap-2" :class="notifStyle(n).bg">
+                                <i class="bx text-base shrink-0" :class="notifStyle(n).icon"></i>
+                                <div>
+                                    <p class="font-semibold" x-text="n.title"></p>
+                                    <p class="text-slate-600 dark:text-slate-300 mt-0.5" x-text="n.message"></p>
+                                    <p x-show="n.end" class="text-slate-500 mt-0.5" x-text="'📅 ' + fDate(n.start) + ' – ' + fDate(n.end)"></p>
+                                    <p class="text-slate-400 mt-0.5" x-text="fTime(n.createdAt)"></p>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+            <button @click="toggleDark()" class="p-2 rounded-lg bg-white dark:bg-slate-800 shadow-sm text-slate-600 dark:text-slate-300">
+                <i class="bx text-lg" :class="darkMode ? 'bxs-sun' : 'bxs-moon'"></i>
+            </button>
+        </div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-xl max-w-md w-full p-8 border border-slate-100 dark:border-slate-700 text-center">
+        <!-- กล่องแจ้งเตือนสีเหลือง -->
+        <div x-show="latestAnnounce" x-transition class="mb-6 bg-amber-400 text-slate-900 p-4 rounded-2xl flex items-center gap-4 shadow-sm text-left">
+            <div class="w-12 h-12 bg-amber-500/40 rounded-full flex items-center justify-center shrink-0"><i class='bx bxs-bell text-2xl'></i></div>
+            <div>
+                <p class="font-bold text-base">แจ้งเตือน!!</p>
+                <p class="text-sm font-medium" x-text="latestAnnounce?.message"></p>
+                <p class="text-xs mt-1 font-semibold" x-text="latestAnnounce ? '📅 ส่งได้ถึง ' + fDate(latestAnnounce.end) : ''"></p>
+            </div>
+        </div>
+
+        <div class="w-24 h-24 bg-slate-200 dark:bg-slate-700 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-500 dark:text-slate-300">
+            <i class='bx bxs-user text-5xl'></i>
+        </div>
+        <h2 class="text-base font-medium mb-4" x-text="me ? me.name + ' ' + me.level + ' เลขที่ ' + me.number : ''"></h2>
+        <hr class="border-slate-200 dark:border-slate-700 my-4">
+
+        <!-- ไทม์ไลน์รอบ -->
+        <div class="grid grid-cols-2 gap-2 mb-4 text-left">
+            <template x-for="r in ['1','2']" :key="r">
+                <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-700/40">
+                    <div class="flex justify-between items-center gap-1">
+                        <span class="text-xs font-bold" :class="r === '1' ? 'text-indigo-600 dark:text-indigo-400' : 'text-rose-600 dark:text-rose-400'" x-text="'รอบที่ ' + r"></span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-medium" :class="roundClass(r)" x-text="roundStatus(r)"></span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5"
+                       x-text="roundInfo(r) ? fDate(roundInfo(r).start) + ' – ' + fDate(roundInfo(r).end) : 'รอครูประกาศ'"></p>
+                </div>
+            </template>
+        </div>
+
+        <button @click="enablePush()" class="mb-4 w-full py-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-2">
+            <i class='bx bxs-bell-ring text-amber-500'></i> เปิดรับแจ้งเตือนบนเครื่อง
+        </button>
+
+        <div class="w-full py-2.5 rounded-xl text-sm font-semibold shadow-sm mb-6 text-white"
+             :class="myOpen.length ? 'bg-rose-500' : 'bg-emerald-500'"
+             x-text="myOpen.length ? 'แก้งานติด 0, ร (ค้าง ' + myOpen.length + ' วิชา)' : 'ไม่มีงานค้างแล้ว เก่งมาก! 🎉'"></div>
+
+        <!-- งานค้าง -->
+        <p x-show="myOpen.length" class="text-sm font-semibold text-slate-500 dark:text-slate-400 mb-3 text-left">งานค้าง (กดที่วิชาเพื่อดูวิธีแก้และส่งงาน)</p>
+        <div class="space-y-3 text-left">
+            <template x-for="t in myOpen" :key="t.id">
+                <div @click="openTask(t)" class="flex items-center justify-between p-3 bg-slate-50 hover:bg-slate-100 dark:bg-slate-700/40 dark:hover:bg-slate-700 rounded-2xl cursor-pointer transition">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-full flex items-center justify-center font-bold" :class="roundBadge(t.round)" x-text="t.round"></div>
+                        <div>
+                            <span class="text-sm font-medium block" x-text="subj(t.subject)"></span>
+                            <span class="text-xs text-slate-500 dark:text-slate-400" x-text="'ติด ' + t.grade + ' • รอบที่ ' + t.round"></span>
+                        </div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap" :class="badge(t).cls" x-text="badge(t).text"></span>
+                </div>
+            </template>
+        </div>
+
+        <!-- แก้สำเร็จแล้ว -->
+        <div x-show="myDone.length" class="mt-6 text-left">
+            <p class="text-sm font-semibold text-emerald-600 dark:text-emerald-400 mb-3 flex items-center gap-1.5"><i class='bx bxs-check-circle'></i> แก้สำเร็จแล้ว</p>
+            <div class="space-y-2">
+                <template x-for="t in myDone" :key="t.id">
+                    <div @click="openTask(t)" class="flex items-center justify-between p-3 bg-emerald-50 dark:bg-emerald-900/20 rounded-2xl cursor-pointer">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 bg-emerald-400 text-white rounded-full flex items-center justify-center"><i class='bx bx-check text-2xl'></i></div>
+                            <span class="text-sm font-medium" x-text="subj(t.subject)"></span>
+                        </div>
+                        <span class="text-xs font-semibold text-emerald-600 dark:text-emerald-400">แก้วิชานี้สำเร็จแล้ว 🎉</span>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ================= 5. หน้าต่างรายละเอียดงาน + ส่งงาน + ตรวจงาน + แชท ================= -->
+<div x-show="modal === 'task'" x-transition.opacity class="overlay">
+    <template x-if="currentTask">
+        <div class="bg-white dark:bg-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-100 dark:border-slate-700 max-h-[92vh] overflow-y-auto space-y-4">
+            <div class="flex justify-between items-start gap-3">
+                <div>
+                    <h3 class="font-bold text-lg text-indigo-600 dark:text-indigo-400" x-text="subj(currentTask.subject) + ' (ติด ' + currentTask.grade + ')'"></h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5" x-text="currentTask.studentName + ' • ' + currentTask.level + ' • รหัส ' + currentTask.studentId"></p>
+                </div>
+                <button @click="modal = null" class="text-slate-400 hover:text-slate-600 text-2xl leading-none">&times;</button>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+                <span class="px-2.5 py-1 rounded-md text-xs font-semibold" :class="roundBadge(currentTask.round)" x-text="'รอบที่ ' + currentTask.round"></span>
+                <span class="px-3 py-1 rounded-full text-xs font-medium" :class="badge(currentTask).cls" x-text="badge(currentTask).text"></span>
+            </div>
+
+            <div class="p-4 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300 rounded-xl text-sm">
+                <p class="font-semibold mb-1">📌 สิ่งที่ต้องทำเพื่อแก้งาน:</p>
+                <p x-text="currentTask.detail"></p>
+            </div>
+
+            <div x-show="currentTask.feedback && currentTask.status !== 'passed'" class="p-4 bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-300 rounded-xl text-sm">
+                <p class="font-semibold mb-1">💬 ครูให้แก้เพิ่ม:</p>
+                <p x-text="currentTask.feedback"></p>
+            </div>
+
+            <div x-show="currentTask.link" class="p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl text-sm flex items-center justify-between gap-2">
+                <span class="text-slate-500 dark:text-slate-400">🔗 งานที่ส่งล่าสุด</span>
+                <a :href="safeUrl(currentTask.link)" target="_blank" rel="noopener" class="text-indigo-600 dark:text-indigo-400 font-semibold underline inline-flex items-center gap-1">เปิดดูงาน <i class='bx bx-link-external'></i></a>
+            </div>
+
+            <!-- นักเรียน: ส่งงาน -->
+            <div x-show="role === 'student' && currentTask.status === 'todo'" class="space-y-2 text-sm">
+                <label class="block text-slate-500 dark:text-slate-400">แนบลิงก์งาน (Google Drive / Canva / YouTube)</label>
+                <input x-model="submitForm.link" type="url" placeholder="https://..." class="inp">
+                <textarea x-model="submitForm.note" rows="2" placeholder="หมายเหตุถึงคุณครู (ถ้ามี)" class="inp"></textarea>
+                <button @click="submitWork()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-medium transition"
+                        x-text="'📤 ยืนยันการส่งงาน (รอบที่ ' + currentTask.round + ')'"></button>
+            </div>
+            <div x-show="role === 'student' && currentTask.status === 'pending'" class="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 text-sm font-medium text-center">
+                🟡 ส่งงานแล้ว รอคุณครูตรวจ
+            </div>
+
+            <!-- ครู: ตรวจงาน -->
+            <div x-show="role === 'teacher' && currentTask.status !== 'passed'" class="space-y-2 text-sm border-t border-slate-100 dark:border-slate-700 pt-4">
+                <p class="font-semibold">ผลการตรวจ</p>
+                <textarea x-model="feedback" rows="2" placeholder="สิ่งที่ต้องแก้เพิ่ม (ใส่เมื่อไม่ผ่าน)" class="inp"></textarea>
+                <div class="grid grid-cols-2 gap-2">
+                    <button @click="approve()" class="bg-emerald-500 hover:bg-emerald-600 text-white py-2.5 rounded-xl font-medium transition">✅ ให้ผ่าน</button>
+                    <button @click="sendBack()" class="bg-rose-500 hover:bg-rose-600 text-white py-2.5 rounded-xl font-medium transition"
+                            x-text="currentTask.round == 1 ? '🔁 ไม่ผ่าน → แก้รอบที่ 2' : '🔁 ส่งกลับให้แก้ใหม่'"></button>
+                </div>
+            </div>
+
+            <div x-show="currentTask.status === 'passed'" class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 font-semibold text-center">
+                🎉 แก้วิชานี้สำเร็จแล้ว
+            </div>
+
+            <!-- แชท -->
+            <div class="border-t border-slate-100 dark:border-slate-700 pt-4">
+                <p class="font-semibold text-sm mb-2 flex items-center gap-1.5"><i class='bx bxs-message text-indigo-500'></i> แชทระหว่างครูกับนักเรียน</p>
+                <div id="chatBox" class="bg-slate-50 dark:bg-slate-900 p-3 rounded-xl h-52 overflow-y-auto space-y-2 text-sm">
+                    <p x-show="!chat.length" class="text-center text-xs text-slate-400 pt-20">ยังไม่มีข้อความ เริ่มคุยได้เลย</p>
+                    <template x-for="m in chat" :key="m.id">
+                        <div class="max-w-[80%] p-2.5 rounded-xl w-fit" :class="m.from === role ? 'ml-auto bg-indigo-600 text-white' : 'bg-white dark:bg-slate-800 shadow-sm'">
+                            <p class="text-[11px] mb-0.5" :class="m.from === role ? 'text-indigo-200' : 'text-slate-400'"
+                               x-text="(m.from === 'teacher' ? 'คุณครู' : 'นักเรียน') + ' • ' + fTime(m.createdAt)"></p>
+                            <p class="break-words" x-text="m.text"></p>
+                            <a x-show="m.link" :href="safeUrl(m.link)" target="_blank" rel="noopener"
+                               class="inline-flex items-center gap-1 mt-1 text-xs font-semibold underline"
+                               :class="m.from === role ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'">
+                                <i class='bx bx-link-external'></i> เปิดลิงก์
+                            </a>
+                        </div>
+                    </template>
+                </div>
+                <form @submit.prevent="sendChat()" class="flex gap-2 mt-2">
+                    <input x-model="chatText" placeholder="พิมพ์ข้อความ หรือวางลิงก์..." class="inp flex-1">
+                    <button class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition">ส่ง</button>
+                </form>
+            </div>
+
+            <button x-show="role === 'teacher'" @click="deleteTask()" class="text-xs text-slate-400 hover:text-rose-500">🗑 ลบรายการนี้</button>
+        </div>
+    </template>
+</div>
+
+<!-- ================= 6. หน้าต่างครูเพิ่มวิชาที่ติด ================= -->
+<div x-show="modal === 'add'" x-transition.opacity class="overlay">
+    <div class="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100 dark:border-slate-700 max-h-[92vh] overflow-y-auto">
+        <div class="flex justify-between items-center mb-4">
+            <h3 class="font-bold text-lg flex items-center gap-2"><i class='bx bxs-book-add text-sky-600'></i> เพิ่มวิชาที่ติด 0, ร</h3>
+            <button @click="modal = null" class="text-slate-400 hover:text-slate-600 text-2xl leading-none">&times;</button>
+        </div>
+        <div class="space-y-3 text-sm">
+            <div>
+                <label class="block text-slate-500 dark:text-slate-400 mb-1">รหัสนักเรียน *</label>
+                <input x-model="form.code" @input="fillStudent()" list="studentCodes" placeholder="เช่น 67105" class="inp">
+                <datalist id="studentCodes">
+                    <template x-for="s in students" :key="s.id"><option :value="s.code" x-text="s.name"></option></template>
+                </datalist>
+            </div>
+            <div>
+                <label class="block text-slate-500 dark:text-slate-400 mb-1">ชื่อ-นามสกุล *</label>
+                <input x-model="form.name" placeholder="ชื่อ นามสกุล" class="inp">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div><label class="block text-slate-500 dark:text-slate-400 mb-1">ชั้น</label><input x-model="form.level" placeholder="ม.5/1" class="inp"></div>
+                <div><label class="block text-slate-500 dark:text-slate-400 mb-1">เลขที่</label><input x-model="form.number" placeholder="35" class="inp"></div>
+            </div>
+            <div class="grid grid-cols-3 gap-3">
+                <div class="col-span-2"><label class="block text-slate-500 dark:text-slate-400 mb-1">วิชา *</label><input x-model="form.subject" placeholder="เช่น คณิตศาสตร์" class="inp"></div>
+                <div><label class="block text-slate-500 dark:text-slate-400 mb-1">ผลการเรียน</label>
+                    <select x-model="form.grade" class="inp"><option value="0">0</option><option value="ร">ร</option><option value="มส">มส</option></select>
+                </div>
+            </div>
+            <div>
+                <label class="block text-slate-500 dark:text-slate-400 mb-1">สิ่งที่ต้องแก้ *</label>
+                <textarea x-model="form.detail" rows="3" placeholder="เช่น ทำแบบฝึกหัดบทที่ 1-3 ส่งเป็นลิงก์ Google Drive" class="inp"></textarea>
+            </div>
+            <button @click="saveTask()" class="w-full bg-sky-600 hover:bg-sky-700 text-white py-2.5 rounded-xl font-semibold transition">บันทึกและแจ้งนักเรียน</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= 7. หน้าต่างครูประกาศรอบแก้ ================= -->
+<div x-show="modal === 'announce'" x-transition.opacity class="overlay">
+    <div class="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100 dark:border-slate-700 max-h-[92vh] overflow-y-auto">
+        <div class="flex justify-between items-center mb-4">
+            <h3 class="font-bold text-lg flex items-center gap-2"><i class='bx bxs-bell text-amber-500'></i> ประกาศรอบแก้ 0, ร</h3>
+            <button @click="modal = null" class="text-slate-400 hover:text-slate-600 text-2xl leading-none">&times;</button>
+        </div>
+        <div class="space-y-4 text-sm">
+            <div class="grid grid-cols-2 gap-2 bg-slate-100 dark:bg-slate-900 p-1.5 rounded-2xl text-xs font-semibold">
+                <button @click="ann.round = '1'" :class="ann.round === '1' ? 'bg-white dark:bg-slate-800 text-indigo-600 shadow-sm' : 'text-slate-500'" class="py-2 rounded-xl transition">📌 รอบที่ 1</button>
+                <button @click="ann.round = '2'" :class="ann.round === '2' ? 'bg-white dark:bg-slate-800 text-rose-600 shadow-sm' : 'text-slate-500'" class="py-2 rounded-xl transition">🔥 รอบที่ 2</button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div><label class="block text-slate-500 dark:text-slate-400 mb-1">วันเริ่ม</label><input type="date" x-model="ann.start" class="inp dark:[color-scheme:dark]"></div>
+                <div><label class="block text-slate-500 dark:text-slate-400 mb-1">วันหมดเขต</label><input type="date" x-model="ann.end" class="inp dark:[color-scheme:dark]"></div>
+            </div>
+            <div>
+                <label class="block text-slate-500 dark:text-slate-400 mb-1">ข้อความ (เว้นว่างได้)</label>
+                <textarea rows="2" x-model="ann.message" :placeholder="defaultMsg()" class="inp"></textarea>
+            </div>
+            <div>
+                <p class="text-xs text-slate-400 mb-1.5">ตัวอย่างที่นักเรียนจะเห็น</p>
+                <div class="bg-amber-400 text-slate-900 p-3 rounded-2xl flex items-center gap-3">
+                    <div class="w-10 h-10 bg-amber-500/40 rounded-full flex items-center justify-center shrink-0"><i class='bx bxs-bell text-xl'></i></div>
+                    <div>
+                        <p class="font-bold text-sm">แจ้งเตือน!!</p>
+                        <p class="text-xs font-medium" x-text="ann.message || defaultMsg()"></p>
+                        <p class="text-[11px] font-semibold mt-0.5" x-show="ann.end" x-text="'📅 ส่งได้ถึง ' + fDate(ann.end)"></p>
+                    </div>
+                </div>
+            </div>
+            <button @click="sendAnnounce()" class="w-full bg-amber-400 hover:bg-amber-500 text-slate-900 py-2.5 rounded-xl font-semibold transition flex items-center justify-center gap-2">
+                <i class='bx bxs-bell text-lg'></i> ส่งแจ้งเตือนถึงนักเรียน
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= 8. ป๊อปอัปสำเร็จ (เด้งขึ้นแล้วหายไป) ================= -->
+<div x-show="popup.show"
+     x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 scale-75" x-transition:enter-end="opacity-100 scale-100"
+     x-transition:leave="transition ease-in duration-200" x-transition:leave-start="opacity-100 scale-100" x-transition:leave-end="opacity-0 scale-90"
+     class="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-[60]">
+    <div class="bg-white dark:bg-slate-800 rounded-3xl p-8 max-w-sm w-full shadow-2xl border border-slate-200 dark:border-slate-700 text-center relative">
+        <button @click="popup.show = false" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 text-2xl leading-none">&times;</button>
+        <div class="w-20 h-20 bg-emerald-300 rounded-full flex items-center justify-center mx-auto mb-6 animate-bounce">
+            <i class='bx bx-check text-slate-900 text-5xl'></i>
+        </div>
+        <p class="text-base font-semibold" x-text="popup.text"></p>
+    </div>
+</div>
+
+<!-- ================= สคริปต์หลัก ================= -->
+<script type="module">
+import Alpine from 'https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/module.esm.js';
+
+/* =========================================================
+   ⚙️ ตั้งค่า (แก้แค่ตรงนี้)
+   - ถ้าเว้น apiKey ว่างไว้ = โหมดทดลอง (เก็บข้อมูลในเบราว์เซอร์)
+   - ใส่ค่าจาก Firebase = ใช้งานออนไลน์ ทุกเครื่องเห็นข้อมูลเดียวกัน
+   ========================================================= */
+const FIREBASE_CONFIG = {
+    apiKey: "",
+    authDomain: "",
+    projectId: "",
+    storageBucket: "",
+    messagingSenderId: "",
+    appId: ""
+};
+const TEACHER_PIN = "1234"; // รหัสผ่านครู (ควรเปลี่ยน)
+
+/* ---------- ตัวจัดการข้อมูล ---------- */
+let store = null, MODE = 'demo';
+
+if (FIREBASE_CONFIG.apiKey.trim()) {
+    try {
+        const { initializeApp } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
+        const fs = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
+        const db = fs.getFirestore(initializeApp(FIREBASE_CONFIG));
+        store = {
+            subscribe(c, cb) {
+                fs.onSnapshot(fs.collection(db, c),
+                    s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))),
+                    e => alert('อ่านข้อมูลจาก Firebase ไม่ได้: ' + e.message));
+            },
+            add: async (c, d) => (await fs.addDoc(fs.collection(db, c), d)).id,
+            update: (c, id, d) => fs.updateDoc(fs.doc(db, c, id), d),
+            remove: (c, id) => fs.deleteDoc(fs.doc(db, c, id)),
+        };
+        MODE = 'firebase';
+    } catch (e) {
+        alert('เชื่อมต่อ Firebase ไม่สำเร็จ ระบบจะใช้โหมดทดลองแทน\n' + e.message);
+    }
+}
+
+const KEY = c => 'st_db_' + c;
+function seedDemo() {
+    const now = Date.now();
+    const base = { link: '', note: '', feedback: '', round: 1, status: 'todo', updatedAt: now };
+    localStorage.setItem(KEY('students'), JSON.stringify([
+        { id: 's1', code: '67105', name: 'กัลยวรรณ สินสวัสดิ์', level: 'ม.5/1', number: '35' },
+        { id: 's2', code: '67102', name: 'ภูมิ ภาคภูมิ', level: 'ม.5/2', number: '12' },
+    ]));
+    localStorage.setItem(KEY('tasks'), JSON.stringify([
+        { ...base, id: 't1', studentId: '67105', studentName: 'กัลยวรรณ สินสวัสดิ์', level: 'ม.5/1', subject: 'คณิตศาสตร์', grade: '0', detail: 'ทำแบบฝึกหัดบทที่ 1-3 พร้อมส่งสมุดบันทึก' },
+        { ...base, id: 't2', studentId: '67105', studentName: 'กัลยวรรณ สินสวัสดิ์', level: 'ม.5/1', subject: 'ฟิสิกส์', grade: 'ร', detail: 'ทำรายงานการทดลองเรื่องการเคลื่อนที่แนวตรง' },
+        { ...base, id: 't3', studentId: '67102', studentName: 'ภูมิ ภาคภูมิ', level: 'ม.5/2', subject: 'เคมี', grade: '0', detail: 'สรุปเนื้อหาตารางธาตุส่งทาง Google Drive', status: 'pending', link: 'https://drive.google.com/', note: 'ส่งงานแล้วครับ' },
+    ]));
+    localStorage.setItem(KEY('messages'), '[]');
+    localStorage.setItem(KEY('notifs'), '[]');
+}
+
+if (!store) {
+    const listeners = {};
+    const read = c => JSON.parse(localStorage.getItem(KEY(c)) || '[]');
+    const write = (c, arr) => { localStorage.setItem(KEY(c), JSON.stringify(arr)); (listeners[c] || []).forEach(f => f(arr)); };
+    const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    if (!localStorage.getItem(KEY('tasks'))) seedDemo();
+    store = {
+        subscribe(c, cb) { (listeners[c] ||= []).push(cb); cb(read(c)); },
+        async add(c, d) { const item = { id: uid(), ...d }; write(c, [...read(c), item]); return item.id; },
+        async update(c, id, d) { write(c, read(c).map(x => x.id === id ? { ...x, ...d } : x)); },
+        async remove(c, id) { write(c, read(c).filter(x => x.id !== id)); },
+    };
+    // เปิด 2 แท็บ (ครู/นักเรียน) แล้วข้อมูลอัปเดตตามกันทันที
+    window.addEventListener('storage', e => {
+        if (e.key && e.key.startsWith('st_db_')) {
+            const c = e.key.slice(6);
+            (listeners[c] || []).forEach(f => f(read(c)));
+        }
+    });
+}
+
+const todayStr = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+/* ---------- แอปหลัก ---------- */
+Alpine.data('app', () => ({
+    mode: MODE,
+    darkMode: localStorage.getItem('st_dark') === '1',
+    role: ['teacher', 'student'].includes(localStorage.getItem('st_role')) ? localStorage.getItem('st_role') : 'select',
+    me: JSON.parse(localStorage.getItem('st_me') || 'null'),
+    loginInput: '', loginError: '',
+
+    students: [], tasks: [], messages: [], notifs: [],
+    filter: 'all', roundFilter: 'all', search: '',
+    modal: null, current: null,
+    form: {}, ann: { round: '1', start: '', end: '', message: '' },
+    submitForm: { link: '', note: '' }, feedback: '', chatText: '',
+    popup: { show: false, text: '' },
+    showBell: false, seen: 0, knownIds: null,
+
+    cards: [
+        { key: 'all', label: 'ทั้งหมด (คลิกดูทั้งหมด)', color: 'text-slate-700 dark:text-white', ring: 'border-indigo-500' },
+        { key: 'todo', label: 'ยังไม่ส่งงาน (0, ร)', color: 'text-rose-500', ring: 'border-rose-500' },
+        { key: 'pending', label: 'รอครูตรวจงาน', color: 'text-amber-500', ring: 'border-amber-500' },
+        { key: 'passed', label: 'แก้ผ่านเรียบร้อย', color: 'text-emerald-500', ring: 'border-emerald-500' },
+    ],
+
+    init() {
+        document.documentElement.classList.toggle('dark', this.darkMode);
+        if (this.role === 'student' && !this.me) this.role = 'select';
+        this.loadSeen();
+        store.subscribe('students', a => this.students = a);
+        store.subscribe('tasks', a => this.tasks = a);
+        store.subscribe('messages', a => { this.messages = a; this.$nextTick(() => this.scrollChat()); });
+        store.subscribe('notifs', a => { this.notifs = a; this.checkNew(); });
+    },
+
+    /* ----- เข้าสู่ระบบ ----- */
+    goLogin(type) { this.role = type + 'Login'; this.loginInput = ''; this.loginError = ''; },
+    loginTeacher() {
+        if (this.loginInput.trim() !== TEACHER_PIN) { this.loginError = 'รหัสผ่านครูไม่ถูกต้อง'; return; }
+        this.enter('teacher', null);
+    },
+    loginStudent() {
+        const s = this.students.find(x => x.code === this.loginInput.trim());
+        if (!s) { this.loginError = 'ไม่พบรหัสนักเรียนนี้ในระบบ'; return; }
+        this.enter('student', s);
+    },
+    enter(role, me) {
+        this.role = role; this.me = me;
+        localStorage.setItem('st_role', role);
+        localStorage.setItem('st_me', JSON.stringify(me));
+        this.loadSeen();
+        this.knownIds = this.myNotifs.map(n => n.id);
+    },
+    logout() {
+        this.role = 'select'; this.me = null; this.modal = null; this.showBell = false; this.knownIds = null;
+        localStorage.removeItem('st_role'); localStorage.removeItem('st_me');
+    },
+    resetDemo() {
+        if (!confirm('รีเซ็ตข้อมูลตัวอย่างทั้งหมดใช่ไหม?')) return;
+        Object.keys(localStorage).filter(k => k.startsWith('st_')).forEach(k => localStorage.removeItem(k));
+        seedDemo(); location.reload();
+    },
+
+    /* ----- ข้อมูลที่คำนวณ ----- */
+    get currentTask() { return this.tasks.find(t => t.id === this.current) || null; },
+    count(s) { return s === 'all' ? this.tasks.length : this.tasks.filter(t => t.status === s).length; },
+    get filteredTasks() {
+        const q = this.search.trim().toLowerCase();
+        return this.tasks
+            .filter(t => this.filter === 'all' || t.status === this.filter)
+            .filter(t => this.roundFilter === 'all' || String(t.round) === this.roundFilter)
+            .filter(t => !q || [t.studentId, t.studentName, t.subject, t.level].join(' ').toLowerCase().includes(q))
+            .sort((a, b) => b.updatedAt - a.updatedAt);
+    },
+    get myTasks() { return this.me ? this.tasks.filter(t => t.studentId === this.me.code) : []; },
+    get myOpen() { return this.myTasks.filter(t => t.status !== 'passed'); },
+    get myDone() { return this.myTasks.filter(t => t.status === 'passed'); },
+    get chat() { return this.messages.filter(m => m.taskId === this.current).sort((a, b) => a.createdAt - b.createdAt); },
+    get announcements() { return this.notifs.filter(n => n.type === 'round').sort((a, b) => b.createdAt - a.createdAt); },
+    get latestAnnounce() { return this.announcements[0] || null; },
+    get myNotifs() {
+        let list = [];
+        if (this.role === 'teacher') list = this.notifs.filter(n => n.to === 'teacher');
+        else if (this.role === 'student' && this.me) list = this.notifs.filter(n => n.to === 'all' || n.to === this.me.code);
+        return [...list].sort((a, b) => b.createdAt - a.createdAt);
+    },
+    get unread() { return this.myNotifs.filter(n => n.createdAt > this.seen).length; },
+
+    /* ----- รอบแก้ ----- */
+    roundInfo(r) { return this.announcements.find(n => String(n.round) === String(r)) || null; },
+    roundStatus(r) {
+        const i = this.roundInfo(r); if (!i) return 'ยังไม่เปิด';
+        const t = todayStr();
+        if (t < i.start) return 'เร็วๆ นี้';
+        if (t > i.end) return 'หมดเขต';
+        return 'เปิดอยู่';
+    },
+    roundClass(r) {
+        return { 'เปิดอยู่': 'bg-emerald-100 text-emerald-700', 'เร็วๆ นี้': 'bg-sky-100 text-sky-700', 'หมดเขต': 'bg-slate-200 text-slate-500' }[this.roundStatus(r)] || 'bg-slate-100 text-slate-400';
+    },
+    roundBadge(r) {
+        return r == 2 ? 'bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400' : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400';
+    },
+    badge(t) {
+        if (t.status === 'passed') return { text: '🟢 ผ่านแล้ว', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' };
+        if (t.status === 'pending') return { text: '🟡 รอครูตรวจ', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' };
+        return { text: t.round == 2 ? '🔴 ต้องแก้รอบ 2' : '🔴 ยังไม่ส่ง', cls: 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400' };
+    },
+    notifStyle(n) {
+        return {
+            round: { bg: 'bg-amber-50 dark:bg-amber-900/20', icon: 'bxs-bell text-amber-500' },
+            passed: { bg: 'bg-emerald-50 dark:bg-emerald-900/20', icon: 'bxs-check-circle text-emerald-500' },
+            round2: { bg: 'bg-rose-50 dark:bg-rose-900/20', icon: 'bxs-error-circle text-rose-500' },
+            task: { bg: 'bg-rose-50 dark:bg-rose-900/20', icon: 'bxs-book text-rose-500' },
+            submit: { bg: 'bg-sky-50 dark:bg-sky-900/20', icon: 'bxs-send text-sky-500' },
+            chat: { bg: 'bg-indigo-50 dark:bg-indigo-900/20', icon: 'bxs-message text-indigo-500' },
+        }[n.type] || { bg: 'bg-slate-50 dark:bg-slate-900/40', icon: 'bxs-bell text-slate-400' };
+    },
+
+    /* ----- การกระทำของครู ----- */
+    openAdd() { this.form = { code: '', name: '', level: '', number: '', subject: '', grade: '0', detail: '' }; this.modal = 'add'; },
+    fillStudent() {
+        const s = this.students.find(x => x.code === this.form.code.trim());
+        if (s) Object.assign(this.form, { name: s.name, level: s.level, number: s.number });
+    },
+    async saveTask() {
+        const f = this.form, code = f.code.trim();
+        if (!code || !f.name.trim() || !f.subject.trim() || !f.detail.trim()) { alert('กรุณากรอก รหัส ชื่อ วิชา และสิ่งที่ต้องแก้ให้ครบ'); return; }
+        if (!this.students.find(x => x.code === code))
+            await store.add('students', { code, name: f.name.trim(), level: f.level.trim(), number: f.number.trim() });
+        await store.add('tasks', {
+            studentId: code, studentName: f.name.trim(), level: f.level.trim(),
+            subject: f.subject.trim(), grade: f.grade, detail: f.detail.trim(),
+            round: 1, status: 'todo', link: '', note: '', feedback: '', updatedAt: Date.now()
+        });
+        await this.notify(code, 'task', 'มีวิชาที่ต้องแก้ใหม่', `${this.subj(f.subject.trim())} (ติด ${f.grade}) — ${f.detail.trim()}`);
+        this.modal = null; this.toast('บันทึกและแจ้งนักเรียนเรียบร้อย');
+    },
+    async approve() {
+        const t = this.currentTask;
+        await store.update('tasks', t.id, { status: 'passed', feedback: '', updatedAt: Date.now() });
+        await this.notify(t.studentId, 'passed', 'แก้วิชานี้สำเร็จแล้ว 🎉', `${this.subj(t.subject)} ผ่านเรียบร้อยแล้ว`);
+        this.modal = null; this.toast('บันทึกผลผ่านและแจ้งนักเรียนเรียบร้อย');
+    },
+    async sendBack() {
+        const t = this.currentTask, fb = this.feedback.trim() || 'งานยังไม่ผ่าน กรุณาแก้ไขแล้วส่งใหม่';
+        await store.update('tasks', t.id, { status: 'todo', round: 2, feedback: fb, updatedAt: Date.now() });
+        await store.add('messages', { taskId: t.id, from: 'teacher', text: '❗ ' + fb, link: '', createdAt: Date.now() });
+        await this.notify(t.studentId, 'round2', 'ต้องแก้งานรอบที่ 2', `${this.subj(t.subject)}: ${fb}`);
+        this.modal = null; this.toast('ส่งกลับให้แก้รอบที่ 2 และแจ้งนักเรียนเรียบร้อย');
+    },
+    async deleteTask() {
+        if (!confirm('ลบรายการนี้ใช่ไหม?')) return;
+        await store.remove('tasks', this.current); this.modal = null;
+    },
+    openAnnounce(r = '1') {
+        const i = this.roundInfo(r);
+        this.ann = { round: String(r), start: i?.start || todayStr(), end: i?.end || '', message: '' };
+        this.modal = 'announce';
+    },
+    defaultMsg() { return `เปิดให้แก้รอบที่ ${this.ann.round} แล้ว มาตามแก้งานด้วยนะครับ`; },
+    async sendAnnounce() {
+        const a = this.ann;
+        if (!a.start || !a.end) return alert('กรุณาเลือกวันเริ่มและวันหมดเขต');
+        if (a.end < a.start) return alert('วันหมดเขตต้องอยู่หลังวันเริ่ม');
+        await this.notify('all', 'round', 'แจ้งเตือน!! รอบที่ ' + a.round, a.message.trim() || this.defaultMsg(),
+            { round: a.round, start: a.start, end: a.end });
+        this.modal = null; this.toast('แจ้งเตือนถึงนักเรียนเรียบร้อย');
+    },
+
+    /* ----- การกระทำของนักเรียน ----- */
+    async submitWork() {
+        const t = this.currentTask, link = this.submitForm.link.trim(), note = this.submitForm.note.trim();
+        if (!/^https?:\/\//i.test(link)) { alert('กรุณาแนบลิงก์งานที่ขึ้นต้นด้วย https://'); return; }
+        await store.update('tasks', t.id, { status: 'pending', link, note, updatedAt: Date.now() });
+        await store.add('messages', { taskId: t.id, from: 'student', text: note || 'ส่งงานแก้แล้ว รบกวนคุณครูตรวจด้วยครับ/ค่ะ', link, createdAt: Date.now() });
+        await this.notify('teacher', 'submit', 'มีงานส่งใหม่', `${this.me.name} ส่งงาน${this.subj(t.subject)} (รอบที่ ${t.round})`);
+        this.modal = null; this.toast('ส่งงานเรียบร้อย รอคุณครูตรวจ');
+    },
+
+    /* ----- ใช้ร่วมกัน ----- */
+    openTask(t) {
+        this.current = t.id; this.submitForm = { link: '', note: '' }; this.feedback = ''; this.chatText = '';
+        this.modal = 'task'; this.$nextTick(() => this.scrollChat());
+    },
+    async sendChat() {
+        const text = this.chatText.trim(); if (!text) return;
+        const t = this.currentTask, m = text.match(/https?:\/\/\S+/i);
+        this.chatText = '';
+        await store.add('messages', { taskId: t.id, from: this.role, text, link: m ? m[0] : '', createdAt: Date.now() });
+        if (this.role === 'teacher') await this.notify(t.studentId, 'chat', 'ข้อความใหม่จากครู', `${this.subj(t.subject)}: ${text}`);
+        else await this.notify('teacher', 'chat', 'ข้อความใหม่จากนักเรียน', `${this.me.name} (${this.subj(t.subject)}): ${text}`);
+    },
+    notify(to, type, title, message, extra = {}) {
+        return store.add('notifs', { to, type, title, message, createdAt: Date.now(), ...extra });
+    },
+    scrollChat() { const el = document.getElementById('chatBox'); if (el) el.scrollTop = el.scrollHeight; },
+
+    /* ----- แจ้งเตือน ----- */
+    seenKey() { return 'st_seen_' + (this.role === 'teacher' ? 'teacher' : (this.me?.code || 'x')); },
+    loadSeen() { this.seen = Number(localStorage.getItem(this.seenKey()) || 0); },
+    openBell() {
+        this.showBell = !this.showBell;
+        this.seen = Date.now(); localStorage.setItem(this.seenKey(), this.seen);
+    },
+    checkNew() {
+        if (this.role !== 'teacher' && this.role !== 'student') return;
+        const mine = this.myNotifs;
+        if (this.knownIds) mine.filter(n => !this.knownIds.includes(n.id)).forEach(n => this.systemNotify(n));
+        this.knownIds = mine.map(n => n.id);
+    },
+    systemNotify(n) {
+        try {
+            if ('Notification' in window && Notification.permission === 'granted')
+                new Notification(n.title, { body: n.message });
+        } catch (e) { /* มือถือบางรุ่นไม่รองรับแบบนี้ */ }
+    },
+    enablePush() {
+        if (!('Notification' in window)) { alert('เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน'); return; }
+        Notification.requestPermission().then(p => alert(p === 'granted' ? 'เปิดรับแจ้งเตือนสำเร็จ!' : 'ยังไม่ได้อนุญาตการแจ้งเตือน'));
+    },
+    toast(text) {
+        this.popup = { show: true, text };
+        clearTimeout(this._timer);
+        this._timer = setTimeout(() => this.popup.show = false, 2500);
+    },
+
+    /* ----- ตัวช่วย ----- */
+    toggleDark() {
+        this.darkMode = !this.darkMode;
+        document.documentElement.classList.toggle('dark', this.darkMode);
+        localStorage.setItem('st_dark', this.darkMode ? '1' : '0');
+    },
+    subj(s) { return !s ? '' : (s.startsWith('วิชา') ? s : 'วิชา' + s); },
+    fDate(d) { return d ? new Date(d + 'T00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : '-'; },
+    fTime(ms) { return new Date(ms).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); },
+    safeUrl(u) { return /^https?:\/\//i.test(u || '') ? u : '#'; },
+}));
+
+window.Alpine = Alpine;
+Alpine.start();
+</script>
+</body>
+</html>
